@@ -9,6 +9,9 @@ RUN npm ci
 
 COPY tsconfig.json ./
 COPY src ./src
+# `npm run build` runs the prebuild stamp script first. There is no git in the
+# image, so it keeps the stamp already written into src/version.ts before upload.
+COPY scripts ./scripts
 RUN npm run build
 
 ENV NODE_ENV=production
