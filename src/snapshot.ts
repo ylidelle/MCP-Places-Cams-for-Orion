@@ -262,11 +262,42 @@ async function youtubeBlocker(page: Page): Promise<string | null> {
     .catch(() => null);
 }
 
+// ⚠️ MEASURED 2026-12-12: from Railway's datacenter IP the YouTube WATCH page
+// refuses to play ("Sign in to confirm you're not a bot"), while EMBEDS play
+// fine from the same server. So: read the id of whatever is live NOW off the
+// /live page (the canonical link survives the bot wall), then capture through
+// the muted embed. The watch-page player is only a fallback, and it is what
+// works on a home connection.
 async function snapshotYouTubeLive(context: BrowserContext, camera: Camera, type: ImageType): Promise<Buffer> {
+  const step = stepper(camera.id);
   const page = await context.newPage();
   await page.goto(camera.url, { waitUntil: 'domcontentloaded', timeout: 40000 });
   await page.waitForTimeout(3000);
   await dismissConsent(page);
+
+  const liveId = await page
+    .evaluate(() => {
+      const fromUrl = (u: string | null | undefined) => u?.match(/[?&]v=([\w-]{6,})/)?.[1] ?? null;
+      const w = window as unknown as { ytInitialPlayerResponse?: { videoDetails?: { videoId?: string } } };
+      return (
+        fromUrl(document.querySelector<HTMLLinkElement>('link[rel=canonical]')?.href) ??
+        fromUrl(document.querySelector<HTMLMetaElement>('meta[property="og:url"]')?.content) ??
+        w.ytInitialPlayerResponse?.videoDetails?.videoId ??
+        fromUrl(location.href)
+      );
+    })
+    .catch(() => null);
+  step(`live id: ${liveId ?? 'none'}`);
+
+  let embedError: string | null = null;
+  if (liveId) {
+    try {
+      return await captureYouTubeEmbed(context, camera, liveId, camera.embedReferer ?? new URL(camera.url).origin + '/', type);
+    } catch (err) {
+      embedError = err instanceof Error ? err.message : String(err);
+      step(`embed failed: ${embedError}`);
+    }
+  }
 
   const video = page.locator('video.html5-main-video, #movie_player video').first();
   await video.waitFor({ state: 'attached', timeout: 20000 }).catch(async () => {
@@ -286,7 +317,8 @@ async function snapshotYouTubeLive(context: BrowserContext, camera: Camera, type
 
   if (!(await waitForPlaying(video, 25000))) {
     const why = await youtubeBlocker(page);
-    throw new Error(why ? `YouTube says: "${why}"` : 'the live stream never started playing');
+    const watch = why ? `YouTube says: "${why}"` : 'the live stream never started playing';
+    throw new Error(embedError ? `embed: ${embedError}; watch page: ${watch}` : watch);
   }
   await page.waitForTimeout(camera.bufferMs ?? 4000);
   // Screenshot the player box (video plus its letterboxing), not the whole page.

@@ -30,6 +30,10 @@ export interface Camera {
   lon?: number;
   // For 'still-frame': pattern that identifies the viewer iframe's src on the page.
   frameSrc?: RegExp;
+  // For 'youtube-live': the referer to send when loading the embed. YouTube
+  // embeds refuse to play without a plausible host page (the NASA embed plays
+  // with nasa.gov and stays paused with youtube.com, measured 2026-12-12).
+  embedReferer?: string;
   bufferMs?: number; // extra settle time once the stream is playing
   about: string; // one or two lines: what this place is
   lookFor: string[]; // what to watch for
@@ -259,6 +263,7 @@ export const CAMERAS: Camera[] = [
     group: 'Something special',
     url: 'https://www.youtube.com/@NASA/live',
     provider: 'youtube-live',
+    embedReferer: 'https://www.nasa.gov/',
     timeZone: 'UTC',
     about: "NASA's official live stream from the ISS. The station circles the Earth about every 90 minutes, so it sees roughly 16 sunrises and sunsets a day.",
     lookFor: [
