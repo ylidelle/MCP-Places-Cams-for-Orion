@@ -70,9 +70,9 @@ export const CAMERAS: Camera[] = [
     timeZone: 'America/New_York',
     lat: 40.758,
     lon: -73.9855,
-    about: 'EarthCam\'s "Times Square North" view, looking down on the square from high above.',
+    about: 'EarthCam\'s Times Square cam. The page rotates between several views (seen 2026-12-12: "Times Square North 4K" looking down on the red TKTS steps, and a high view straight down the avenue between the skyscrapers). The view name is printed in the lower left.',
     lookFor: [
-      'The red glowing TKTS steps in Duffy Square, in the middle of the picture',
+      'The red glowing TKTS steps in Duffy Square, when the North view is up',
       'Giant digital billboards that change every few seconds',
       'Yellow taxis on Broadway and Seventh Avenue',
       'EarthCam shows the local time and temperature in the lower left corner',
