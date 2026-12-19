@@ -338,6 +338,16 @@ async function snapshotYouTubeLive(context: BrowserContext, camera: Camera, type
   return shoot((await player.count()) ? player : video, type);
 }
 
+// ⚠️ MEASURED 2026-12-19: YouTube now answers "Sign in to confirm you're not a
+// bot" to Railway's datacenter address even inside the EMBED (on 12 Dec embeds
+// still played). Control: the ISS cam, whose code had not changed, failed the
+// same way. So when YOUTUBE_CDP_URL is set, YouTube embeds are captured in a
+// remote browser on a home-style address instead: a Bright Data Browser API
+// endpoint (wss://...@brd.superproxy.io:9222). It is billed per GB of traffic,
+// so ONLY the YouTube embed goes through it, and every remote capture logs how
+// many MB it moved. Unset (e.g. on a home computer), nothing changes.
+const YOUTUBE_CDP_URL = process.env.YOUTUBE_CDP_URL ?? '';
+
 // Load the embed directly, muted, with the cam page as referer: autoplay is only
 // allowed when muted, and some embeds are restricted to the host's domain.
 async function captureYouTubeEmbed(
@@ -347,7 +357,45 @@ async function captureYouTubeEmbed(
   referer: string,
   type: ImageType,
 ): Promise<Buffer> {
+  if (YOUTUBE_CDP_URL) return captureYouTubeEmbedRemote(camera, videoId, referer, type);
   const page = await context.newPage();
+  return playEmbedAndShoot(page, camera, videoId, referer, type);
+}
+
+async function captureYouTubeEmbedRemote(
+  camera: Camera,
+  videoId: string,
+  referer: string,
+  type: ImageType,
+): Promise<Buffer> {
+  const t0 = Date.now();
+  let bytes = 0;
+  const remote = await chromium.connectOverCDP(YOUTUBE_CDP_URL, { timeout: 30000 });
+  try {
+    const page = await remote.newPage();
+    // Count what the session moves, so the cost per snapshot is visible in the logs.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.enable');
+    cdp.on('Network.loadingFinished', (e: { encodedDataLength: number }) => {
+      bytes += e.encodedDataLength;
+    });
+    return await playEmbedAndShoot(page, camera, videoId, referer, type);
+  } finally {
+    // Closing ends the remote session, which ends the billing.
+    await remote.close().catch(() => {});
+    console.log(
+      `[${camera.id}] youtube via remote browser: ${(bytes / 1e6).toFixed(1)} MB in ${((Date.now() - t0) / 1000).toFixed(0)} s`,
+    );
+  }
+}
+
+async function playEmbedAndShoot(
+  page: Page,
+  camera: Camera,
+  videoId: string,
+  referer: string,
+  type: ImageType,
+): Promise<Buffer> {
   await page.setExtraHTTPHeaders({ referer });
   await page.goto(`https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&playsinline=1&controls=0`, {
     waitUntil: 'domcontentloaded',
