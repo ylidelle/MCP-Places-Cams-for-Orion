@@ -391,7 +391,9 @@ async function captureYouTubeEmbedRemote(
     cdp.on('Network.loadingFinished', (e: { encodedDataLength: number }) => {
       bytes += e.encodedDataLength;
     });
-    return await playEmbedAndShoot(page, camera, videoId, referer, type);
+    // Bright Data's remote browser forbids overriding the referer header
+    // ("Overriding referer headers forbidden", 19 Dec), so pass none there.
+    return await playEmbedAndShoot(page, camera, videoId, null, type);
   } catch (err) {
     throw new Error(hideCredentials(err instanceof Error ? err.message : String(err)));
   } finally {
@@ -407,10 +409,10 @@ async function playEmbedAndShoot(
   page: Page,
   camera: Camera,
   videoId: string,
-  referer: string,
+  referer: string | null,
   type: ImageType,
 ): Promise<Buffer> {
-  await page.setExtraHTTPHeaders({ referer });
+  if (referer) await page.setExtraHTTPHeaders({ referer });
   await page.goto(`https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&playsinline=1&controls=0`, {
     waitUntil: 'domcontentloaded',
     timeout: 30000,
