@@ -1,8 +1,14 @@
 import http from 'node:http';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { createServer } from './server.js';
-import { CAMERAS } from './cameras.js';
-import { BUILD_SHA, BUILD_TIME } from './version.js';
+// Start the watchdog BEFORE loading anything heavy (see startup_watchdog.ts):
+// the SDK, Playwright and our own modules are imported dynamically below.
+import { startStartupWatchdog } from './startup_watchdog.js';
+
+const stopWatchdog = startStartupWatchdog();
+
+const { StreamableHTTPServerTransport } = await import('@modelcontextprotocol/sdk/server/streamableHttp.js');
+const { createServer } = await import('./server.js');
+const { CAMERAS } = await import('./cameras.js');
+const { BUILD_SHA, BUILD_TIME } = await import('./version.js');
 
 const PORT = Number(process.env.PORT ?? 8080);
 const AUTH_TOKEN = process.env.AUTH_TOKEN ?? '';
@@ -73,5 +79,6 @@ const httpServer = http.createServer(async (req, res) => {
 });
 
 httpServer.listen(PORT, () => {
+  stopWatchdog();
   console.log(`places-cams MCP listening on :${PORT} (endpoint: ${AUTH_TOKEN ? '/<token>/mcp' : MCP_PATH})`);
 });
