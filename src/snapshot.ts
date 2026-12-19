@@ -270,6 +270,18 @@ async function youtubeBlocker(page: Page): Promise<string | null> {
 // works on a home connection.
 async function snapshotYouTubeLive(context: BrowserContext, camera: Camera, type: ImageType): Promise<Buffer> {
   const step = stepper(camera.id);
+
+  // A camera listed by its fixed watch?v= address needs no lookup: go straight
+  // to the embed. Loading the watch page first fails from Railway (bot wall,
+  // see above), and with a fixed id there is nothing to read off it anyway.
+  // Measured 2026-12-19 with Shibuya: watch page from Railway → "no YouTube
+  // player appeared", although the stream was live.
+  const fixedId = camera.url.match(/[?&]v=([\w-]{6,})/)?.[1];
+  if (fixedId) {
+    step(`fixed id: ${fixedId}`);
+    return captureYouTubeEmbed(context, camera, fixedId, camera.embedReferer ?? 'https://www.youtube.com/', type);
+  }
+
   const page = await context.newPage();
   await page.goto(camera.url, { waitUntil: 'domcontentloaded', timeout: 40000 });
   await page.waitForTimeout(3000);
