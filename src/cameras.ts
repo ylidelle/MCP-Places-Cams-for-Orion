@@ -47,18 +47,23 @@ export const CAMERAS: Camera[] = [
     name: 'Shibuya Scramble Crossing',
     place: 'Tokyo, Japan',
     group: 'City life',
-    url: 'https://www.skylinewebcams.com/en/webcam/japan/kanto/tokyo/tokyo-shibuya-scramble-crossing.html',
-    provider: 'skyline',
+    // Was SkylineWebcams' page for TV Asahi's ANN stream, which keeps showing a
+    // holding slideshow between broadcasts (seen 12 Dec, and by Opie on 19 Dec at
+    // 06:33 and 10:33 Tokyo time). FNN's stream below has run under one address
+    // since 11 Nov 2025 and was live when it was swapped in (19 Dec 2026, 19:2x Tokyo).
+    url: 'https://www.youtube.com/watch?v=dfVK7ld38Ys',
+    provider: 'youtube-live',
+    embedReferer: 'https://www.fnn.jp/',
     timeZone: 'Asia/Tokyo',
     lat: 35.6595,
     lon: 139.7005,
-    about: "The world's busiest pedestrian crossing, outside Shibuya Station. The stream comes from TV Asahi's ANN news channel.",
+    about: "The world's busiest pedestrian crossing, outside Shibuya Station. The stream is Fuji TV's FNN news channel's round-the-clock crossing camera.",
     lookFor: [
       'The "scramble": every couple of minutes all the walk lights turn green at once and people cross in every direction, diagonals included',
       'Black JPN Taxi cabs and buses waiting at the red',
       'A sea of umbrellas when it rains',
     ],
-    note: 'Between broadcasts ANN shows a holding slideshow captioned 次のライブ配信までお待ちください ("please wait for the next live stream"). If you see that caption, the picture is NOT live; try again later.',
+    note: 'This is one fixed YouTube stream. If YouTube says it is unavailable or has ended, FNN has restarted it under a new address and this entry needs updating.',
   },
   {
     id: 'times-square',
