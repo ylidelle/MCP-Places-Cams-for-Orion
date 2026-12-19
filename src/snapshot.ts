@@ -346,7 +346,17 @@ async function snapshotYouTubeLive(context: BrowserContext, camera: Camera, type
 // endpoint (wss://...@brd.superproxy.io:9222). It is billed per GB of traffic,
 // so ONLY the YouTube embed goes through it, and every remote capture logs how
 // many MB it moved. Unset (e.g. on a home computer), nothing changes.
-const YOUTUBE_CDP_URL = process.env.YOUTUBE_CDP_URL ?? '';
+// A URL never contains whitespace, so strip any that came in with a paste (a
+// space after the colon broke the first real setup on 19 Dec: "wrong_password").
+const YOUTUBE_CDP_URL = (process.env.YOUTUBE_CDP_URL ?? '').replace(/\s+/g, '');
+
+// Playwright puts the full endpoint, password included, into its error messages.
+// Those messages reach the logs AND the client (take_snapshot returns the reason).
+// So every error from the remote path passes through this first. Learned 19 Dec,
+// when a failed connect printed the password into a test's output and the log.
+function hideCredentials(text: string): string {
+  return text.replace(/(wss?:\/\/)[^@\s/]+@/gi, '$1<credentials hidden>@');
+}
 
 // Load the embed directly, muted, with the cam page as referer: autoplay is only
 // allowed when muted, and some embeds are restricted to the host's domain.
@@ -370,7 +380,9 @@ async function captureYouTubeEmbedRemote(
 ): Promise<Buffer> {
   const t0 = Date.now();
   let bytes = 0;
-  const remote = await chromium.connectOverCDP(YOUTUBE_CDP_URL, { timeout: 30000 });
+  const remote = await chromium.connectOverCDP(YOUTUBE_CDP_URL, { timeout: 30000 }).catch((err: unknown) => {
+    throw new Error(hideCredentials(err instanceof Error ? err.message : String(err)));
+  });
   try {
     const page = await remote.newPage();
     // Count what the session moves, so the cost per snapshot is visible in the logs.
@@ -380,6 +392,8 @@ async function captureYouTubeEmbedRemote(
       bytes += e.encodedDataLength;
     });
     return await playEmbedAndShoot(page, camera, videoId, referer, type);
+  } catch (err) {
+    throw new Error(hideCredentials(err instanceof Error ? err.message : String(err)));
   } finally {
     // Closing ends the remote session, which ends the billing.
     await remote.close().catch(() => {});
