@@ -42,6 +42,27 @@ export function localTime(timeZone: string, now = new Date()): string {
   return `${when} (${offset.replace('GMT', 'UTC') || 'UTC'})`;
 }
 
+// The sun's sunrise/sunset threshold: its centre at -0.83° (refraction plus the
+// sun's own radius). Above it at some point today = the sun rises today.
+const HORIZON = -0.83;
+
+// Highest and lowest sun over the 24 hours around `now`, sampled every 10 min.
+// Far enough north or south, the highest can stay under the horizon (polar
+// night) or the lowest can stay over it (midnight sun). Without this check the
+// card at Abisko said "sunrise soon" on the solstice, when no sunrise comes.
+// Caught by Orion, 2026-12-21. Near the first and last days of polar night the
+// low-precision formula above can be a day out.
+export function dayExtremes(lat: number, lon: number, now = new Date()): { max: number; min: number } {
+  let max = -90;
+  let min = 90;
+  for (let m = -720; m <= 720; m += 10) {
+    const e = solarElevation(new Date(now.getTime() + m * 60000), lat, lon);
+    if (e > max) max = e;
+    if (e < min) min = e;
+  }
+  return { max, min };
+}
+
 // "Will the picture be bright, glowing, or dark?" A short form for the camera
 // list and a fuller sentence for the snapshot card.
 export function daylightHint(lat: number, lon: number, now = new Date()): { short: string; long: string } {
@@ -50,6 +71,13 @@ export function daylightHint(lat: number, lon: number, now = new Date()): { shor
   const rising = later > el;
   const deg = `sun ${el >= 0 ? '+' : ''}${el.toFixed(0)}°`;
   const make = (short: string, extra: string) => ({ short: `${short} (${deg})`, long: `${short} (${deg}). ${extra}` });
+  const { max, min } = dayExtremes(lat, lon, now);
+
+  if (max < HORIZON) {
+    if (el >= -12) return make('🌌 polar-night twilight', 'Polar night: the sun does not rise today, so this is about as light as it gets.');
+    return make('🌙 polar night', 'Polar night: the sun does not rise today. Expect lights, or a black frame where there are none.');
+  }
+  if (min > HORIZON && el < 10) return make('🌞 midnight sun, low in the sky', 'The sun does not set here today. Low golden light.');
 
   if (el >= 10) return make('☀️ daylight', 'Full daylight there now.');
   if (el >= 0) return rising
