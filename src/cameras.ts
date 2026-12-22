@@ -210,7 +210,7 @@ export const CAMERAS: Camera[] = [
       'Snow on the mountain and the cabins on the left',
       'The date, time and temperature printed along the bottom of every picture',
     ],
-    note: 'This is a STILL photo refreshed every few minutes, not video. Around midwinter the sun barely rises here, so midday is a long blue and pink twilight. Aurora needs real darkness and a clear sky; check the daylight hint first.',
+    note: 'This is a STILL photo refreshed every few minutes, not video. For a few weeks around midwinter the sun doesn\'t rise here at all, and midday is a blue and pink twilight. Aurora needs real darkness and a clear sky; check the daylight hint first.',
   },
   {
     id: 'kirkjufell',
