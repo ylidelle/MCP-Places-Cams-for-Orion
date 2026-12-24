@@ -1,7 +1,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { CAMERAS, findCamera, type Camera } from './cameras.js';
-import { takeSnapshot } from './snapshot.js';
+import { takeSnapshot, youtubeFrameAge } from './snapshot.js';
 import { daylightHint, localTime } from './sun.js';
 
 // Module-level so the active camera persists across stateless HTTP requests
@@ -29,6 +29,9 @@ function infoCard(c: Camera): string {
     ...c.lookFor.map((l) => `- ${l}`),
   ];
   if (c.note) lines.push('', `⚠️ ${c.note}`);
+  const age = youtubeFrameAge.get(c.id);
+  if (age === null) lines.push('', '⚠️ YouTube would not say how old this frame is. Check it against the local time and the sun line above.');
+  else if (age !== undefined) lines.push('', `✅ YouTube's own clock: this frame was sent ${Math.round(age)} seconds before the picture was taken.`);
   lines.push(
     '',
     `_Captured ${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC. If the picture has a clock printed on it, compare it with the local time above: that is the best proof it is live. Describe only what you can actually see in the frame._`,

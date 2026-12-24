@@ -332,7 +332,9 @@ async function snapshotYouTubeLive(context: BrowserContext, camera: Camera, type
     const watch = why ? `YouTube says: "${why}"` : 'the live stream never started playing';
     throw new Error(embedError ? `embed: ${embedError}; watch page: ${watch}` : watch);
   }
+  await ensureLiveEnd(page, video, camera);
   await page.waitForTimeout(camera.bufferMs ?? 4000);
+  youtubeFrameAge.set(camera.id, await readFrameAge(page));
   // Screenshot the player box (video plus its letterboxing), not the whole page.
   const player = page.locator('#movie_player').first();
   return shoot((await player.count()) ? player : video, type);
@@ -356,6 +358,54 @@ const YOUTUBE_CDP_URL = (process.env.YOUTUBE_CDP_URL ?? '').replace(/\s+/g, '');
 // when a failed connect printed the password into a test's output and the log.
 function hideCredentials(text: string): string {
   return text.replace(/(wss?:\/\/)[^@\s/]+@/gi, '$1<credentials hidden>@');
+}
+
+// ── YouTube: is this frame from NOW? ──
+// ⚠️ MEASURED 2026-12-24 on Miyakojima: YouTube keeps the last 12 hours of a live
+// stream, and a paused player that is started by us can begin at the OLD end of
+// that window. The card said "live, full daylight" over a pitch-dark picture.
+// "Playing" is not "live". So: ask the player when the frame was sent, jump to
+// the live end if it is old, and refuse to return a picture that is still old.
+const MAX_FRAME_AGE_S = 120;
+
+// Age in seconds of the last YouTube frame per camera; null = the player would
+// not say. Not set for cams that are not YouTube.
+export const youtubeFrameAge = new Map<string, number | null>();
+
+async function readFrameAge(page: Page): Promise<number | null> {
+  return page
+    .evaluate(() => {
+      const m = document.querySelector('#movie_player') as unknown as {
+        getProgressState?: () => { ingestionTime?: number };
+      } | null;
+      const sent = m?.getProgressState?.()?.ingestionTime;
+      return sent ? Date.now() / 1000 - sent : null;
+    })
+    .catch(() => null);
+}
+
+async function ensureLiveEnd(page: Page, video: Locator, camera: Camera): Promise<void> {
+  let age = await readFrameAge(page);
+  console.error(`[${camera.id}] youtube frame age: ${age === null ? 'unknown' : age.toFixed(0) + ' s'}`);
+  if (age !== null && age <= MAX_FRAME_AGE_S) return;
+  // Also when the age is unknown: jumping to the live end is harmless.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page
+      .evaluate(() => {
+        const m = document.querySelector('#movie_player') as unknown as { seekToLiveHead?: () => void } | null;
+        m?.seekToLiveHead?.();
+      })
+      .catch(() => {});
+    await page.waitForTimeout(4000);
+    await forcePlay(video);
+    await waitForPlaying(video, 15000);
+    age = await readFrameAge(page);
+    console.error(`[${camera.id}] after jump to live: ${age === null ? 'unknown' : age.toFixed(0) + ' s'}`);
+    if (age !== null && age <= MAX_FRAME_AGE_S) return;
+  }
+  if (age !== null) {
+    throw new Error(`the picture is ${(age / 3600).toFixed(1)} hours old and the player would not go to the live end`);
+  }
 }
 
 // Load the embed directly, muted, with the cam page as referer: autoplay is only
@@ -433,7 +483,9 @@ async function playEmbedAndShoot(
     const why = await youtubeBlocker(page);
     throw new Error(why ? `YouTube says: "${why}"` : 'the stream never started playing (it may be offline right now)');
   }
+  await ensureLiveEnd(page, video, camera);
   await page.waitForTimeout(camera.bufferMs ?? 4000);
+  youtubeFrameAge.set(camera.id, await readFrameAge(page));
   return shoot(video, type);
 }
 
